@@ -1,0 +1,38 @@
+name: Pack helpers (BootShim compile)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tb710fu-pack
+  cancel-in-progress: false
+jobs:
+  shim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install LLVM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang llvm
+      - name: Compile BootShim for FD 0xA7100000/0x300000
+        run: |
+          set -euo pipefail
+          clang --target=aarch64-none-elf -c -DFD_BASE=0xA7100000 -DFD_SIZE=0x300000 -DREQUIRES_KERNEL_HEADER=1 pack/BootShim.S -o pack/shim.o
+          llvm-objcopy -O binary pack/shim.o pack/shim.bin
+          echo "--- symbols ---"
+          llvm-nm -n pack/shim.o | tee pack/nm.txt
+          echo "--- size ---"
+          stat -c '%s' pack/shim.bin | tee pack/size.txt
+          xxd pack/shim.bin | head -20
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tb710fu-bootshim
+          path: |
+            pack/shim.bin
+            pack/nm.txt
+            pack/size.txt
+          retention-days: 14
