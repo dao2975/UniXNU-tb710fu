@@ -50,7 +50,6 @@ permissions:
 concurrency:
   group: tb710fu-macos-userdata
   cancel-in-progress: false
-env:
 defaults:
   run:
     shell: bash
