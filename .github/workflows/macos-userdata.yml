@@ -130,6 +130,17 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 120
     steps:
+      - name: Free runner disk space for the 16.3 GiB image build
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /Applications/Xcode*.app || true
+          sudo rm -rf /Library/Developer/CoreSimulator /Library/Developer/CoreDevice /Library/Developer/Xcode/DerivedData || true
+          sudo rm -rf /Users/runner/Library/Developer/CoreSimulator /Users/runner/Library/Caches /Users/runner/Library/Logs/DiagnosticReports || true
+          sudo rm -rf /usr/local/share/dotnet /Users/runner/.dotnet /Users/runner/.rustup /Users/runner/.cargo /Users/runner/.gradle /Users/runner/.m2 /Users/runner/Library/Android || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/Java* /opt/hostedtoolcache/node* /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/PyPy || true
+          sudo rm -rf /Library/Caches/* || true
+          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -205,6 +216,17 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 180
     steps:
+      - name: Free runner disk space for the 16.3 GiB image build
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /Applications/Xcode*.app || true
+          sudo rm -rf /Library/Developer/CoreSimulator /Library/Developer/CoreDevice /Library/Developer/Xcode/DerivedData || true
+          sudo rm -rf /Users/runner/Library/Developer/CoreSimulator /Users/runner/Library/Caches /Users/runner/Library/Logs/DiagnosticReports || true
+          sudo rm -rf /usr/local/share/dotnet /Users/runner/.dotnet /Users/runner/.rustup /Users/runner/.cargo /Users/runner/.gradle /Users/runner/.m2 /Users/runner/Library/Android || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/Java* /opt/hostedtoolcache/node* /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/PyPy || true
+          sudo rm -rf /Library/Caches/* || true
+          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
