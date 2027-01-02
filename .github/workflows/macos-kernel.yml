@@ -156,7 +156,7 @@ jobs:
           import re
           from pathlib import Path
           framework = Path('.work/UniXNU')
-          roots = [framework / 'scripts', framework / 'drivers']
+          roots = [Path('scripts'), framework / 'scripts', framework / 'drivers']
           roots += [tree / 'scripts' for tree in Path('.work/UniXNU/out').glob('tb710fu/*/tb710fu_macos/tree')]
           pattern = re.compile(r"(['\"])-Wno-unnecessary-virtual-specifier\1\s*,?")
           changed = []
