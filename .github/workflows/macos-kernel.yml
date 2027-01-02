@@ -149,6 +149,38 @@ jobs:
             find "$tree/scripts" -type d -name __pycache__ -prune -exec rm -rf {} +
             shasum -a 256 "$tree/scripts/build-tb710fu-gop-display.py"
           done
+      - name: Apply Xcode 16.4 -Werror warning-flag compatibility
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          framework = Path('.work/UniXNU')
+          roots = [framework / 'scripts', framework / 'drivers']
+          roots += [tree / 'scripts' for tree in Path('.work/UniXNU/out').glob('tb710fu/*/tb710fu_macos/tree')]
+          pattern = re.compile(r"(['\"])-Wno-unnecessary-virtual-specifier\1\s*,?")
+          changed = []
+          for root in roots:
+              if not root.exists():
+                  continue
+              for path in root.rglob('*.py'):
+                  try:
+                      text = path.read_text()
+                  except (UnicodeDecodeError, OSError):
+                      continue
+                  updated, count = pattern.subn('', text)
+                  if count:
+                      path.write_text(updated)
+                      changed.append(f'{path} ({count})')
+          for item in changed:
+              print('removed unsupported warning token:', item)
+          generic = framework / 'scripts/build-arm-driver.py'
+          if not generic.is_file():
+              raise SystemExit(f'Missing expected framework build script: {generic}')
+          if '-Wno-unnecessary-virtual-specifier' in generic.read_text():
+              raise SystemExit('Framework ArmDT warning compatibility patch was not applied')
+          print(f'warning compatibility patched {len(changed)} Python file(s)')
+          PY
       - name: Build and verify the native arm64e kernel
         env:
           GITHUB_TOKEN: ${{ github.token }}
