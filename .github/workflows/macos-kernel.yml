@@ -154,32 +154,99 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import re
+          import subprocess
           from pathlib import Path
+
           framework = Path('.work/UniXNU')
-          roots = [Path('scripts'), framework / 'scripts', framework / 'drivers']
-          roots += [tree / 'scripts' for tree in Path('.work/UniXNU/out').glob('tb710fu/*/tb710fu_macos/tree')]
-          pattern = re.compile(r"(['\"])-Wno-unnecessary-virtual-specifier\1\s*,?")
-          changed = []
+          roots = [
+              Path('scripts'),
+              Path('configs'),
+              framework / 'scripts',
+              framework / 'drivers',
+              framework / 'kits',
+              Path('.work/Adreno740'),
+          ]
+          for tree in Path('.work/UniXNU/out').glob('tb710fu/*/tb710fu_macos/tree'):
+              roots += [tree / 'scripts', tree / 'drivers', tree / 'kits', tree / 'configs']
+
+          suffixes = {'.py', '.sh', '.c', '.h', '.cpp', '.cc', '.cxx', '.hpp', '.m', '.mm', '.mk'}
+          token_re = re.compile(r"-W(?:no-)?[A-Za-z0-9][A-Za-z0-9_-]+")
+          files = {}
+          tokens = set()
           for root in roots:
               if not root.exists():
                   continue
-              for path in root.rglob('*.py'):
+              paths = [root] if root.is_file() else root.rglob('*')
+              for path in paths:
+                  if not path.is_file():
+                      continue
+                  if path.suffix.lower() not in suffixes and path.name != 'tb710fu_macos_defconfig':
+                      continue
                   try:
                       text = path.read_text()
                   except (UnicodeDecodeError, OSError):
                       continue
-                  updated, count = pattern.subn('', text)
-                  if count:
-                      path.write_text(updated)
-                      changed.append(f'{path} ({count})')
+                  files[path] = text
+                  tokens.update(token_re.findall(text))
+
+          def accepted(token, language):
+              source = 'int probe(void) { return 0; }\n'
+              compiler = 'clang'
+              if language in ('c++', 'objective-c++'):
+                  source = 'struct Probe { virtual ~Probe(); };\nint main(void) { return 0; }\n'
+                  compiler = 'clang++'
+              cmd = [
+                  'xcrun', compiler, '-x', language, '-fsyntax-only',
+                  '-Werror=unknown-warning-option', token, '-',
+              ]
+              result = subprocess.run(cmd, input=source, text=True, capture_output=True)
+              return result.returncode == 0
+
+          unsupported = set()
+          for token in sorted(tokens):
+              if not token.startswith('-Wno-'):
+                  continue
+              c_ok = accepted(token, 'c')
+              cxx_ok = accepted(token, 'c++')
+              print(f'warning-probe {token}: c={int(c_ok)} cxx={int(cxx_ok)}')
+              if not c_ok and not cxx_ok:
+                  unsupported.add(token)
+
+          # Observed with Xcode 16.4 / Apple clang even if a future probe changes.
+          unsupported.update({
+              '-Wno-unnecessary-virtual-specifier',
+              '-Wno-ms-bitfield-padding',
+          })
+
+          changed = []
+          for path, text in files.items():
+              updated = text
+              count = 0
+              for token in sorted(unsupported, key=len, reverse=True):
+                  pattern = re.compile(r'(?<![A-Za-z0-9_-])' + re.escape(token) + r'(?![A-Za-z0-9_-])')
+                  updated, n = pattern.subn('', updated)
+                  count += n
+              if count and updated != text:
+                  path.write_text(updated)
+                  changed.append(f'{path} ({count})')
+
           for item in changed:
               print('removed unsupported warning token:', item)
-          generic = framework / 'scripts/build-arm-driver.py'
-          if not generic.is_file():
-              raise SystemExit(f'Missing expected framework build script: {generic}')
-          if '-Wno-unnecessary-virtual-specifier' in generic.read_text():
-              raise SystemExit('Framework ArmDT warning compatibility patch was not applied')
-          print(f'warning compatibility patched {len(changed)} Python file(s)')
+
+          required_absent = [
+              framework / 'scripts/build-arm-driver.py',
+              Path('scripts/build-tb710fu-armcpu.py'),
+              Path('scripts/build-tb710fu-a750.py'),
+          ]
+          for path in required_absent:
+              if not path.is_file():
+                  raise SystemExit(f'Missing expected build script: {path}')
+              text = path.read_text()
+              for token in ('-Wno-unnecessary-virtual-specifier', '-Wno-ms-bitfield-padding'):
+                  if token in text:
+                      raise SystemExit(f'{token} remains in {path}')
+
+          print(f'warning compatibility patched {len(changed)} file(s); removed {len(unsupported)} token class(es)')
           PY
       - name: Build and verify the native arm64e kernel
         env:
